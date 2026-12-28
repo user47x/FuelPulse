@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">FuelPulse</string>
+    <string name="widget_description">Shows mileage, tank range &amp; fuel stats. Tap to open Add / Calc.</string>
+</resources>
