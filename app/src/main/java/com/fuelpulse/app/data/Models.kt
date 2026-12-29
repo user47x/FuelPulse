@@ -25,6 +25,23 @@ enum class FillType(val label: String) {
     }
 }
 
+enum class DocumentType(val label: String, val shortLabel: String, val accentHex: Long) {
+    INSURANCE("Insurance Expiry", "Insurance", 0xFF2563EB),
+    PUC("PUC (Pollution) Expiry", "PUC", 0xFF059669),
+    RC("RC Validity Expiry", "RC", 0xFF7C3AED)
+}
+
+data class DocumentExpiryAlert(
+    val type: DocumentType,
+    val expiryMillis: Long,
+    val daysRemaining: Long,
+    val millisRemaining: Long
+) {
+    val isExpired: Boolean get() = millisRemaining <= 0L
+    val isWarningWindow: Boolean get() = daysRemaining <= 31L
+    val isUrgent: Boolean get() = isExpired || daysRemaining <= 7L
+}
+
 enum class EfficiencyUnit(
     val label: String,
     val distanceLabel: String,
@@ -60,15 +77,47 @@ enum class AccentColor(
     val lightPrimary: Long,
     val darkPrimary: Long,
     val deepHex: Long,
+    val gradientMidHex: Long,
+    val gradientEndHex: Long,
     val lightContainer: Long,
     val darkContainer: Long
 ) {
-    TEAL("Teal", 0xFF0D9488, 0xFF2DD4BF, 0xFF0B3D3A, 0xFFCCFBF1, 0xFF115E59),
-    BLUE("Blue", 0xFF2563EB, 0xFF60A5FA, 0xFF172554, 0xFFDBEAFE, 0xFF1E3A8A),
-    EMERALD("Emerald", 0xFF059669, 0xFF34D399, 0xFF064E3B, 0xFFD1FAE5, 0xFF065F46),
-    AMBER("Amber", 0xFFD97706, 0xFFFBBF24, 0xFF451A03, 0xFFFEF3C7, 0xFF78350F),
-    CRIMSON("Crimson", 0xFFDC2626, 0xFFF87171, 0xFF450A0A, 0xFFFEE2E2, 0xFF7F1D1D),
-    VIOLET("Violet", 0xFF7C3AED, 0xFFA78BFA, 0xFF2E1065, 0xFFEDE9FE, 0xFF4C1D95);
+    TEAL(
+        "Teal",
+        0xFF0D9488, 0xFF2DD4BF,
+        0xFF064E3B, 0xFF0D9488, 0xFF0284C7,
+        0xFFCCFBF1, 0xFF115E59
+    ),
+    BLUE(
+        "Blue",
+        0xFF2563EB, 0xFF60A5FA,
+        0xFF1E1B4B, 0xFF2563EB, 0xFF06B6D4,
+        0xFFDBEAFE, 0xFF1E3A8A
+    ),
+    EMERALD(
+        "Emerald",
+        0xFF059669, 0xFF34D399,
+        0xFF064E3B, 0xFF10B981, 0xFF84CC16,
+        0xFFD1FAE5, 0xFF065F46
+    ),
+    AMBER(
+        "Sunset",
+        0xFFEA580C, 0xFFFB923C,
+        0xFF7C2D12, 0xFFEA580C, 0xFFEAB308,
+        0xFFFFEDD5, 0xFF9A3412
+    ),
+    CRIMSON(
+        "Berry",
+        0xFFE11D48, 0xFFFB7185,
+        0xFF4C0519, 0xFFE11D48, 0xFF9333EA,
+        0xFFFFE4E6, 0xFF881337
+    ),
+    VIOLET(
+        "Violet",
+        0xFF7C3AED, 0xFFA78BFA,
+        0xFF2E1065, 0xFF7C3AED, 0xFFEC4899,
+        0xFFEDE9FE, 0xFF5B21B6
+    );
 
     companion object {
         fun fromName(value: String?): AccentColor =
@@ -82,7 +131,10 @@ data class Vehicle(
     val fuelType: FuelType = FuelType.PETROL,
     val tankCapacityLiters: Double = 40.0,
     val reserveLiters: Double = 5.0,
-    val initialOdometerKm: Double = 0.0
+    val initialOdometerKm: Double = 0.0,
+    val insuranceExpiryMillis: Long? = null,
+    val pucExpiryMillis: Long? = null,
+    val rcExpiryMillis: Long? = null
 )
 
 data class FuelEntry(

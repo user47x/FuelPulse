@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fuelpulse.app.data.AccentColor
 import com.fuelpulse.app.data.AppSettings
+import com.fuelpulse.app.data.DocumentExpiryAlert
+import com.fuelpulse.app.data.DocumentType
 import com.fuelpulse.app.data.EfficiencyUnit
 import com.fuelpulse.app.data.EntryMetrics
 import com.fuelpulse.app.data.FillType
@@ -14,6 +16,7 @@ import com.fuelpulse.app.data.FuelCalculator
 import com.fuelpulse.app.data.FuelEntry
 import com.fuelpulse.app.data.FuelRepository
 import com.fuelpulse.app.data.FuelType
+import com.fuelpulse.app.data.StationStat
 import com.fuelpulse.app.data.ThemeMode
 import com.fuelpulse.app.data.Vehicle
 import com.fuelpulse.app.data.VehicleSummary
@@ -28,6 +31,8 @@ data class MainUiState(
     val vehicles: List<Vehicle> = emptyList(),
     val selectedVehicle: Vehicle? = null,
     val entryMetrics: List<EntryMetrics> = emptyList(),
+    val stationStats: List<StationStat> = emptyList(),
+    val documentAlerts: List<DocumentExpiryAlert> = emptyList(),
     val summary: VehicleSummary = VehicleSummary(),
     val settings: AppSettings = AppSettings(),
     val editingEntry: FuelEntry? = null,
@@ -53,6 +58,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val metrics = if (selected != null) {
             FuelCalculator.computeEntryMetrics(vehicleEntries, selected.tankCapacityLiters)
         } else emptyList()
+        val stationStats = FuelCalculator.computeStationStats(metrics)
+        val docAlerts = FuelCalculator.computeDocumentAlerts(selected)
         val summary = if (selected != null) {
             FuelCalculator.computeSummary(selected, metrics)
         } else VehicleSummary()
@@ -61,6 +68,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             vehicles = vehicles,
             selectedVehicle = selected,
             entryMetrics = metrics,
+            stationStats = stationStats,
+            documentAlerts = docAlerts,
             summary = summary,
             settings = settings,
             editingEntry = editing,
@@ -159,6 +168,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshWidgets()
     }
 
+    fun updateDocumentExpiry(type: DocumentType, expiryMillis: Long?) {
+        val vehicle = uiState.value.selectedVehicle ?: return
+        val updated = when (type) {
+            DocumentType.INSURANCE -> vehicle.copy(insuranceExpiryMillis = expiryMillis)
+            DocumentType.PUC -> vehicle.copy(pucExpiryMillis = expiryMillis)
+            DocumentType.RC -> vehicle.copy(rcExpiryMillis = expiryMillis)
+        }
+        repository.updateVehicle(updated)
+        _toastMessage.value = if (expiryMillis != null) {
+            "${type.shortLabel} expiry saved — countdown updated"
+        } else {
+            "${type.shortLabel} expiry cleared"
+        }
+        refreshWidgets()
+    }
+
     fun deleteVehicle(vehicleId: Long) {
         repository.deleteVehicle(vehicleId)
         _toastMessage.value = "Vehicle deleted"
@@ -210,7 +235,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/csv"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "FuelPulse - ${vehicle.name} log")
+            putExtra(Intent.EXTRA_SUBJECT, "ETHRA - ${vehicle.name} log")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -218,6 +243,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         app.startActivity(chooser)
+    }
+
+    fun showMessage(msg: String) {
+        _toastMessage.value = msg
     }
 
     fun consumeToast() {

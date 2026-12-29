@@ -7,7 +7,10 @@
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingLeft="12dp"
+    android:paddingTop="10dp"
+    android:paddingRight="12dp"
+    android:paddingBottom="10dp">
 
     <!-- Header row: Vehicle name + Add badge -->
     <LinearLayout
@@ -23,34 +26,34 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="FuelPulse"
+            android:text="ETHRA"
             android:textColor="#FFFFFF"
-            android:textSize="13sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_pill_bg"
-            android:paddingLeft="8dp"
+            android:paddingLeft="9dp"
             android:paddingTop="3dp"
-            android:paddingRight="8dp"
+            android:paddingRight="9dp"
             android:paddingBottom="3dp"
             android:text="+ Log Fill"
             android:textColor="#FFFFFF"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Main metrics row -->
+    <!-- Main bold metrics row -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -62,8 +65,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="AVG MILEAGE"
-                android:textColor="#BFFFFFFF"
-                android:textSize="10sp" />
+                android:textColor="#D9FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -75,19 +79,20 @@
                     android:id="@+id/widget_mileage_value"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
                     android:text="--"
                     android:textColor="#FFFFFF"
-                    android:textSize="26sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_mileage_unit"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingLeft="4dp"
+                    android:paddingLeft="5dp"
                     android:text="km/L"
-                    android:textColor="#2DD4BF"
-                    android:textSize="12sp"
+                    android:textColor="#FEF08A"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -107,16 +112,18 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="TANK RANGE"
-                android:textColor="#BFFFFFFF"
-                android:textSize="9sp" />
+                android:textColor="#E6FFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_tank_range"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:includeFontPadding="false"
                 android:text="--"
-                android:textColor="#2DD4BF"
-                android:textSize="16sp"
+                android:textColor="#FEF08A"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -124,23 +131,44 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="--"
-                android:textColor="#CCFFFFFF"
-                android:textSize="10sp" />
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Document expiry countdown banner (visible only when <= 31 days remain or expired) -->
+    <TextView
+        android:id="@+id/widget_expiry_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="5dp"
+        android:background="@drawable/widget_expiry_bg_warn"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingLeft="8dp"
+        android:paddingTop="3dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="3dp"
+        android:text="⚠ PUC: 18d left"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <!-- Subtle divider -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#30FFFFFF" />
+        android:background="#40FFFFFF" />
 
-    <!-- Bottom 3 stats -->
+    <!-- Bottom 3 bold stats -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingTop="6dp">
+        android:paddingTop="5dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -152,8 +180,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Fuel in Tank"
-                android:textColor="#B3FFFFFF"
-                android:textSize="9sp" />
+                android:textColor="#D9FFFFFF"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_fuel_in_tank"
@@ -161,7 +189,7 @@
                 android:layout_height="wrap_content"
                 android:text="--"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -175,9 +203,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Cost / Distance"
-                android:textColor="#B3FFFFFF"
-                android:textSize="9sp" />
+                android:text="Cost / Dist"
+                android:textColor="#D9FFFFFF"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_cost_per_km"
@@ -185,7 +213,7 @@
                 android:layout_height="wrap_content"
                 android:text="--"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -200,8 +228,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Full Range"
-                android:textColor="#B3FFFFFF"
-                android:textSize="9sp" />
+                android:textColor="#D9FFFFFF"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_full_range"
@@ -209,7 +237,7 @@
                 android:layout_height="wrap_content"
                 android:text="--"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

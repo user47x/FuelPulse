@@ -1,5 +1,7 @@
 package com.fuelpulse.app.data
 
+import java.util.Calendar
+import java.util.Locale
 import kotlin.math.ceil
 
 data class FuelTriple(
@@ -22,11 +24,22 @@ data class EntryMetrics(
     val isBaseline: Boolean,
     val isAwaitingNextAnchor: Boolean,
     val includesPartialFills: Boolean,
-    val cycleMethod: FillType? = null
+    val cycleMethod: FillType? = null,
+    val primaryStation: String = "",
+    val primaryPricePerLiter: Double = 0.0
 ) {
-    /** Backwards-friendly alias kept concise for callers. */
     val isAwaitingFullTank: Boolean get() = isAwaitingNextAnchor
 }
+
+data class StationStat(
+    val stationName: String,
+    val cycleCount: Int,
+    val totalDistanceKm: Double,
+    val totalFuelLiters: Double,
+    val averageMileageKmPerL: Double,
+    val averageCostPerKm: Double,
+    val averagePricePerLiter: Double
+)
 
 data class VehicleSummary(
     val entryCount: Int = 0,
@@ -49,6 +62,8 @@ data class VehicleSummary(
     val currentFuelInTankLiters: Double = 0.0,
     val currentFuelLevelPercent: Double = 0.0,
     val currentFuelBasisLabel: String = "",
+    val litersNeededToFillTank: Double = 0.0,
+    val costToFillCurrentTankToFull: Double? = null,
     val estimatedCurrentTankRangeKm: Double? = null,
     val estimatedCurrentSafeRangeKm: Double? = null,
     val estimatedFullTankRangeKm: Double? = null,
@@ -107,7 +122,8 @@ object FuelCalculator {
     const val L_TO_GAL_UK = 0.21996925
     const val KMPL_TO_MPG_US = 2.35214583
     const val KMPL_TO_MPG_UK = 2.82480936
-    private const val THIRTY_DAYS_MS = 30L * 86_400_000L
+    private const val DAY_MS = 86_400_000L
+    private const val THIRTY_DAYS_MS = 30L * DAY_MS
 
     fun resolveFuelNumbers(
         quantity: Double?,
@@ -134,8 +150,8 @@ object FuelCalculator {
 
     /**
      * Computes exact same-level mileage cycles for both:
-     *  - Full-to-Full: fuel burned between full anchor and this full fill = partials + this fill quantity.
-     *  - Reserve-to-Reserve: fuel burned between previous reserve hit and this reserve hit = previous reserve fill + partials in between.
+     *  - Full-to-Full: fuel burned = partials + this full fill quantity (credited to this entry's station).
+     *  - Reserve-to-Reserve: fuel burned = previous reserve fill + partials in between (credited to previous reserve station).
      */
     fun computeEntryMetrics(
         entries: List<FuelEntry>,
@@ -154,6 +170,8 @@ object FuelCalculator {
         var anchorOdometer: Double? = null
         var anchorLiters = 0.0
         var anchorCost = 0.0
+        var anchorStation = ""
+        var anchorPrice = 0.0
         var prevOdometer: Double? = null
         var pendingLiters = 0.0
         var pendingCost = 0.0
@@ -217,7 +235,9 @@ object FuelCalculator {
                                 isBaseline = false,
                                 isAwaitingNextAnchor = false,
                                 includesPartialFills = hasPendingPartial,
-                                cycleMethod = FillType.FULL
+                                cycleMethod = FillType.FULL,
+                                primaryStation = entry.station.trim(),
+                                primaryPricePerLiter = entry.pricePerLiter
                             )
                         )
                     } else {
@@ -243,6 +263,8 @@ object FuelCalculator {
                     anchorOdometer = entry.odometerKm
                     anchorLiters = 0.0
                     anchorCost = 0.0
+                    anchorStation = ""
+                    anchorPrice = 0.0
                     pendingLiters = 0.0
                     pendingCost = 0.0
                     hasPendingPartial = false
@@ -276,7 +298,9 @@ object FuelCalculator {
                                 isBaseline = false,
                                 isAwaitingNextAnchor = false,
                                 includesPartialFills = hasPendingPartial,
-                                cycleMethod = FillType.RESERVE
+                                cycleMethod = FillType.RESERVE,
+                                primaryStation = anchorStation,
+                                primaryPricePerLiter = anchorPrice
                             )
                         )
                     } else {
@@ -302,6 +326,8 @@ object FuelCalculator {
                     anchorOdometer = entry.odometerKm
                     anchorLiters = entry.quantityLiters
                     anchorCost = entry.totalCost
+                    anchorStation = entry.station.trim()
+                    anchorPrice = entry.pricePerLiter
                     pendingLiters = 0.0
                     pendingCost = 0.0
                     hasPendingPartial = false
@@ -312,15 +338,49 @@ object FuelCalculator {
         return results
     }
 
+    /**
+     * Groups measured mileage cycles by fuel station (case-insensitive) and ranks them
+     * highest weighted-average mileage first so users see which station gives better mileage.
+     */
+    fun computeStationStats(metrics: List<EntryMetrics>): List<StationStat> {
+        val grouped = mutableMapOf<String, MutableList<EntryMetrics>>()
+        for (m in metrics) {
+            if (m.mileageKmPerL == null || m.cycleDistanceKm == null || m.cycleLiters == null) continue
+            val cleanName = m.primaryStation.trim()
+            if (cleanName.isBlank()) continue
+            val key = cleanName.lowercase(Locale.US)
+            grouped.getOrPut(key) { mutableListOf() }.add(m)
+        }
+
+        return grouped.values.mapNotNull { list ->
+            val displayName = list.first().primaryStation.trim()
+            val dist = list.sumOf { it.cycleDistanceKm ?: 0.0 }
+            val fuel = list.sumOf { it.cycleLiters ?: 0.0 }
+            val cost = list.sumOf { it.cycleCost ?: 0.0 }
+            if (dist <= 0.0 || fuel <= 0.0) return@mapNotNull null
+            StationStat(
+                stationName = displayName,
+                cycleCount = list.size,
+                totalDistanceKm = dist,
+                totalFuelLiters = fuel,
+                averageMileageKmPerL = dist / fuel,
+                averageCostPerKm = cost / dist,
+                averagePricePerLiter = cost / fuel
+            )
+        }.sortedByDescending { it.averageMileageKmPerL }
+    }
+
     fun computeSummary(
         vehicle: Vehicle,
         metrics: List<EntryMetrics>,
         nowMillis: Long = System.currentTimeMillis()
     ): VehicleSummary {
         if (metrics.isEmpty()) {
+            val tankCap = vehicle.tankCapacityLiters.coerceAtLeast(0.0)
             return VehicleSummary(
                 latestOdometerKm = vehicle.initialOdometerKm,
                 currentFuelInTankLiters = 0.0,
+                litersNeededToFillTank = tankCap,
                 currentFuelBasisLabel = "No fills logged"
             )
         }
@@ -358,7 +418,6 @@ object FuelCalculator {
         val last30Spend = recentMetrics.sumOf { it.entry.totalCost }
         val last30Dist = recentMetrics.mapNotNull { it.distanceKm }.sum()
 
-        // Find last anchor (FULL or RESERVE) for trailing partials & actual fuel currently in tank
         val lastAnchorIdx = metrics.indexOfLast { it.entry.fillType != FillType.PARTIAL }
         val trailingPartials = if (lastAnchorIdx >= 0 && lastAnchorIdx < metrics.lastIndex) {
             metrics.subList(lastAnchorIdx + 1, metrics.size).map { it.entry }
@@ -384,6 +443,9 @@ object FuelCalculator {
                 est to label
             }
         }
+
+        val litersNeeded = (tankCap - currentFuelLiters).coerceAtLeast(0.0)
+        val costToFillNow = latestPrice?.let { it * litersNeeded }
 
         val fuelPercent = if (tankCap > 0.0) (currentFuelLiters / tankCap * 100.0).coerceIn(0.0, 100.0) else 0.0
         val co2 = entries.sumOf { it.quantityLiters * co2Factor(it.fuelType) }
@@ -411,6 +473,8 @@ object FuelCalculator {
             currentFuelInTankLiters = currentFuelLiters,
             currentFuelLevelPercent = fuelPercent,
             currentFuelBasisLabel = fuelBasisLabel,
+            litersNeededToFillTank = litersNeeded,
+            costToFillCurrentTankToFull = costToFillNow,
             estimatedCurrentTankRangeKm = avgMileage?.let { it * currentFuelLiters },
             estimatedCurrentSafeRangeKm = avgMileage?.let { it * currentSafeLiters },
             estimatedFullTankRangeKm = avgMileage?.let { it * tankCap },
@@ -424,6 +488,65 @@ object FuelCalculator {
             lastFillType = entries.lastOrNull()?.fillType
         )
     }
+
+    /**
+     * Evaluates Insurance, PUC, and RC expiry dates for the selected vehicle.
+     * Sorted most urgent first so countdown alerts highlight the soonest expiring doc.
+     */
+    fun computeDocumentAlerts(
+        vehicle: Vehicle?,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<DocumentExpiryAlert> {
+        if (vehicle == null) return emptyList()
+        val pairs = listOf(
+            DocumentType.INSURANCE to vehicle.insuranceExpiryMillis,
+            DocumentType.PUC to vehicle.pucExpiryMillis,
+            DocumentType.RC to vehicle.rcExpiryMillis
+        )
+        val todayStart = startOfDayMillis(nowMillis)
+        return pairs.mapNotNull { (type, expiry) ->
+            if (expiry == null) return@mapNotNull null
+            val expiryEnd = endOfDayMillis(expiry)
+            val expiryDayStart = startOfDayMillis(expiry)
+            val millisRemaining = expiryEnd - nowMillis
+            val daysRemaining = ((expiryDayStart - todayStart) / DAY_MS)
+            DocumentExpiryAlert(
+                type = type,
+                expiryMillis = expiry,
+                daysRemaining = daysRemaining,
+                millisRemaining = millisRemaining
+            )
+        }.sortedBy { it.daysRemaining }
+    }
+
+    fun formatCountdown(millisRemaining: Long): String {
+        if (millisRemaining <= 0L) return "Expired"
+        val totalMinutes = millisRemaining / 60_000L
+        val days = totalMinutes / (60L * 24L)
+        val hours = (totalMinutes % (60L * 24L)) / 60L
+        val mins = totalMinutes % 60L
+        return when {
+            days > 0 -> "${days}d ${hours}h ${mins}m left"
+            hours > 0 -> "${hours}h ${mins}m left"
+            else -> "${mins}m left"
+        }
+    }
+
+    private fun startOfDayMillis(millis: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun endOfDayMillis(millis: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }.timeInMillis
 
     fun computeQuickStats(
         previousOdometerKm: Double,

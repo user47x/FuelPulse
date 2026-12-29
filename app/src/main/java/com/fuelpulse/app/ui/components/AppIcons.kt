@@ -198,4 +198,32 @@ object AppIcons {
             }
         }.build()
     }
+
+    val LocationPin: ImageVector by lazy {
+        ImageVector.Builder("LocationPin", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 2f); curveToRelative(-3.87f, 0f, -7f, 3.13f, -7f, 7f)
+                curveToRelative(0f, 5.25f, 7f, 13f, 7f, 13f); reflectiveCurveToRelative(7f, -7.75f, 7f, -13f)
+                curveToRelative(0f, -3.87f, -3.13f, -7f, -7f, -7f); close()
+                moveTo(12f, 11.5f); curveToRelative(-1.38f, 0f, -2.5f, -1.12f, -2.5f, -2.5f)
+                reflectiveCurveToRelative(1.12f, -2.5f, 2.5f, -2.5f); reflectiveCurveToRelative(2.5f, 1.12f, 2.5f, 2.5f)
+                reflectiveCurveToRelative(-1.12f, 2.5f, -2.5f, 2.5f); close()
+            }
+        }.build()
+    }
+
+    val Calendar: ImageVector by lazy {
+        ImageVector.Builder("Calendar", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(19f, 4f); horizontalLineToRelative(-1f); verticalLineTo(2f); horizontalLineToRelative(-2f); verticalLineToRelative(2f)
+                horizontalLineTo(8f); verticalLineTo(2f); horizontalLineTo(6f); verticalLineToRelative(2f); horizontalLineTo(5f)
+                curveToRelative(-1.11f, 0f, -1.99f, 0.9f, -1.99f, 2f); lineTo(3f, 20f)
+                curveToRelative(0f, 1.1f, 0.89f, 2f, 2f, 2f); horizontalLineToRelative(14f)
+                curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f); verticalLineTo(6f)
+                curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f); close()
+                moveTo(19f, 20f); horizontalLineTo(5f); verticalLineTo(9f); horizontalLineToRelative(14f); verticalLineToRelative(11f); close()
+                moveTo(7f, 11f); horizontalLineToRelative(5f); verticalLineToRelative(5f); horizontalLineTo(7f); close()
+            }
+        }.build()
+    }
 }

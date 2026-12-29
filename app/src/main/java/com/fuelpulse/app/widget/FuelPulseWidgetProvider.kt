@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import com.fuelpulse.app.MainActivity
 import com.fuelpulse.app.R
@@ -58,6 +59,9 @@ class FuelPulseWidgetProvider : AppWidgetProvider() {
                 FuelCalculator.computeSummary(selected, metrics)
             } else null
 
+            val warningAlert = FuelCalculator.computeDocumentAlerts(selected)
+                .firstOrNull { it.isWarningWindow }
+
             val unit = settings.efficiencyUnit
             val currency = settings.currencySymbol
             val accent = settings.accentColor
@@ -69,22 +73,19 @@ class FuelPulseWidgetProvider : AppWidgetProvider() {
                 AccentColor.CRIMSON -> R.drawable.widget_bg_crimson
                 AccentColor.VIOLET -> R.drawable.widget_bg_violet
             }
-            val brightColor = accent.darkPrimary.toInt()
 
             val views = RemoteViews(context.packageName, R.layout.widget_overview).apply {
                 setInt(R.id.widget_root, "setBackgroundResource", bgRes)
-                setTextViewText(R.id.widget_vehicle_name, selected?.name ?: "FuelPulse")
+                setTextViewText(R.id.widget_vehicle_name, selected?.name ?: "ETHRA")
                 setTextViewText(
                     R.id.widget_mileage_value,
                     FormatUtils.efficiencyValue(summary?.averageMileageKmPerL, unit)
                 )
                 setTextViewText(R.id.widget_mileage_unit, unit.label)
-                setTextColor(R.id.widget_mileage_unit, brightColor)
                 setTextViewText(
                     R.id.widget_tank_range,
                     FormatUtils.distance(summary?.estimatedCurrentTankRangeKm, unit, 0)
                 )
-                setTextColor(R.id.widget_tank_range, brightColor)
                 setTextViewText(
                     R.id.widget_fuel_pct,
                     if ((summary?.currentFuelInTankLiters ?: 0.0) > 0.0) {
@@ -104,6 +105,39 @@ class FuelPulseWidgetProvider : AppWidgetProvider() {
                     FormatUtils.distance(summary?.estimatedFullTankRangeKm, unit, 0)
                 )
 
+                // Document expiry countdown pill if within 31 days or expired
+                if (warningAlert != null) {
+                    val alertText = if (warningAlert.isExpired) {
+                        "⚠ ${warningAlert.type.shortLabel} EXPIRED — tap to renew"
+                    } else {
+                        "⚠ ${warningAlert.type.shortLabel}: ${FuelCalculator.formatCountdown(warningAlert.millisRemaining)}"
+                    }
+                    setViewVisibility(R.id.widget_expiry_banner, View.VISIBLE)
+                    setTextViewText(R.id.widget_expiry_banner, alertText)
+                    setInt(
+                        R.id.widget_expiry_banner,
+                        "setBackgroundResource",
+                        if (warningAlert.isUrgent) R.drawable.widget_expiry_bg_urgent else R.drawable.widget_expiry_bg_warn
+                    )
+                    val openDocsIntent = Intent(context, MainActivity::class.java).apply {
+                        action = "com.fuelpulse.app.ACTION_OPEN_DOCS"
+                        putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_DOCS)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                    val docsPending = PendingIntent.getActivity(
+                        context,
+                        1,
+                        openDocsIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    setOnClickPendingIntent(R.id.widget_expiry_banner, docsPending)
+                } else {
+                    setViewVisibility(R.id.widget_expiry_banner, View.GONE)
+                }
+
+                // Tapping anywhere else on widget opens straight to Add / Calc (Reserve mode)
                 val openAddIntent = Intent(context, MainActivity::class.java).apply {
                     action = "com.fuelpulse.app.ACTION_OPEN_ADD_CALC"
                     putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CALC)

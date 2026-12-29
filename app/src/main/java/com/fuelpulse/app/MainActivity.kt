@@ -46,13 +46,12 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
     private var openCalcTrigger by mutableIntStateOf(0)
+    private var openDocsTrigger by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (shouldOpenCalcTab(intent)) {
-            openCalcTrigger++
-        }
+        handleDeepLink(intent)
         setContent {
             val vm: MainViewModel = viewModel()
             val state by vm.uiState.collectAsState()
@@ -64,7 +63,8 @@ class MainActivity : ComponentActivity() {
                 FuelPulseApp(
                     vm = vm,
                     state = state,
-                    openCalcTrigger = openCalcTrigger
+                    openCalcTrigger = openCalcTrigger,
+                    openDocsTrigger = openDocsTrigger
                 )
             }
         }
@@ -73,17 +73,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (shouldOpenCalcTab(intent)) {
-            openCalcTrigger++
-        }
+        handleDeepLink(intent)
     }
 
-    private fun shouldOpenCalcTab(intent: Intent?): Boolean =
-        intent?.getStringExtra(EXTRA_OPEN_TAB) == TAB_CALC
+    private fun handleDeepLink(intent: Intent?) {
+        when (intent?.getStringExtra(EXTRA_OPEN_TAB)) {
+            TAB_CALC -> openCalcTrigger++
+            TAB_DOCS -> openDocsTrigger++
+        }
+    }
 
     companion object {
         const val EXTRA_OPEN_TAB = "com.fuelpulse.app.OPEN_TAB"
         const val TAB_CALC = "CALC"
+        const val TAB_DOCS = "DOCS"
     }
 }
 
@@ -91,7 +94,8 @@ class MainActivity : ComponentActivity() {
 private fun FuelPulseApp(
     vm: MainViewModel,
     state: com.fuelpulse.app.ui.MainUiState,
-    openCalcTrigger: Int
+    openCalcTrigger: Int,
+    openDocsTrigger: Int
 ) {
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
     var requestedCalcMode by remember { mutableStateOf(CalcMode.LOG) }
@@ -101,6 +105,14 @@ private fun FuelPulseApp(
         if (openCalcTrigger > 0) {
             vm.clearEditingEntry()
             requestedCalcMode = CalcMode.LOG
+            activeTab = AppTab.CALC
+        }
+    }
+
+    LaunchedEffect(openDocsTrigger) {
+        if (openDocsTrigger > 0) {
+            vm.clearEditingEntry()
+            requestedCalcMode = CalcMode.DOCS
             activeTab = AppTab.CALC
         }
     }
@@ -170,6 +182,11 @@ private fun FuelPulseApp(
                         requestedCalcMode = CalcMode.RANGE
                         activeTab = AppTab.CALC
                     },
+                    onOpenDocs = {
+                        vm.clearEditingEntry()
+                        requestedCalcMode = CalcMode.DOCS
+                        activeTab = AppTab.CALC
+                    },
                     contentPadding = innerPadding
                 )
                 AppTab.CALC -> CalculatorScreen(
@@ -181,6 +198,8 @@ private fun FuelPulseApp(
                         if (ok) activeTab = AppTab.HOME
                         ok
                     },
+                    onUpdateDocumentExpiry = vm::updateDocumentExpiry,
+                    onShowMessage = vm::showMessage,
                     onCancelEdit = {
                         vm.clearEditingEntry()
                         activeTab = AppTab.HISTORY

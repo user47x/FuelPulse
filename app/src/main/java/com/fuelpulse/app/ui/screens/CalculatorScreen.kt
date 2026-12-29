@@ -1,9 +1,13 @@
 package com.fuelpulse.app.ui.screens
 
+import android.Manifest
 import android.app.DatePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,20 +21,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,27 +50,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.fuelpulse.app.data.DocumentType
 import com.fuelpulse.app.data.EfficiencyUnit
 import com.fuelpulse.app.data.FillType
 import com.fuelpulse.app.data.FuelCalculator
 import com.fuelpulse.app.data.FuelEntry
 import com.fuelpulse.app.data.FuelField
 import com.fuelpulse.app.data.FuelType
+import com.fuelpulse.app.data.LocationHelper
 import com.fuelpulse.app.ui.FormatUtils
 import com.fuelpulse.app.ui.MainUiState
 import com.fuelpulse.app.ui.components.AppIcons
 import com.fuelpulse.app.ui.theme.AccentAmber
+import com.fuelpulse.app.ui.theme.AccentBlue
 import com.fuelpulse.app.ui.theme.AccentGreen
+import com.fuelpulse.app.ui.theme.AccentOrange
+import com.fuelpulse.app.ui.theme.AccentRed
+import kotlinx.coroutines.delay
 import java.util.Calendar
 
 enum class CalcMode(val label: String) {
     LOG("Log Fill"),
-    QUICK("Quick Calc"),
-    RANGE("Range & Trip")
+    QUICK("Quick"),
+    RANGE("Range"),
+    DOCS("Docs")
 }
 
 @Composable
@@ -80,6 +98,8 @@ fun CalculatorScreen(
         notes: String,
         timestampMillis: Long
     ) -> Boolean,
+    onUpdateDocumentExpiry: (DocumentType, Long?) -> Unit,
+    onShowMessage: (String) -> Unit,
     onCancelEdit: () -> Unit,
     contentPadding: PaddingValues = PaddingValues()
 ) {
@@ -111,31 +131,56 @@ fun CalculatorScreen(
         item {
             Column {
                 Text(
-                    text = if (state.editingEntry != null && mode == CalcMode.LOG) "Edit Fill-Up" else "Fuel Calculator",
+                    text = when {
+                        state.editingEntry != null && mode == CalcMode.LOG -> "Edit Fill-Up"
+                        mode == CalcMode.DOCS -> "Vehicle Docs & Expiry"
+                        else -> "Fuel Calculator"
+                    },
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Enter any 2 of quantity, price, or total — we compute the rest.",
+                    text = when (mode) {
+                        CalcMode.DOCS -> "Insurance, PUC & RC validity dates with 1-month countdown alerts."
+                        else -> "Enter any 2 of quantity, price, or total — we compute the rest."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Mode switcher pills
+        // 4-tab mode switcher
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 CalcMode.entries.forEach { tab ->
-                    FilterChip(
-                        selected = mode == tab,
+                    val selected = mode == tab
+                    Surface(
                         onClick = { mode = tab },
-                        label = { Text(tab.label) },
-                        modifier = Modifier.weight(1f)
-                    )
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -146,6 +191,7 @@ fun CalculatorScreen(
                     state = state,
                     editing = state.editingEntry,
                     onSaveEntry = onSaveEntry,
+                    onShowMessage = onShowMessage,
                     onCancelEdit = onCancelEdit
                 )
             }
@@ -154,6 +200,12 @@ fun CalculatorScreen(
             }
             CalcMode.RANGE -> item {
                 RangeAndTripForm(state = state)
+            }
+            CalcMode.DOCS -> item {
+                VehicleDocsForm(
+                    state = state,
+                    onUpdateDocumentExpiry = onUpdateDocumentExpiry
+                )
             }
         }
     }
@@ -164,6 +216,7 @@ private fun LogFillForm(
     state: MainUiState,
     editing: FuelEntry?,
     onSaveEntry: (Double, Double, Double, Double, FillType, FuelType, String, String, Long) -> Boolean,
+    onShowMessage: (String) -> Unit,
     onCancelEdit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -202,7 +255,6 @@ private fun LogFillForm(
         mutableStateOf(editing?.let { FormatUtils.number(it.totalCost, 2) } ?: "")
     }
     var lastEdited by remember { mutableStateOf<FuelField?>(null) }
-    // Always default to RESERVE for every new fill-up
     var fillType by remember(editing?.id) { mutableStateOf(editing?.fillType ?: FillType.RESERVE) }
     var fuelType by remember(editing?.id, vehicle?.id) {
         mutableStateOf(editing?.fuelType ?: vehicle?.fuelType ?: FuelType.PETROL)
@@ -210,8 +262,45 @@ private fun LogFillForm(
     var station by remember(editing?.id) { mutableStateOf(editing?.station ?: "") }
     var notes by remember(editing?.id) { mutableStateOf(editing?.notes ?: "") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isLocating by remember { mutableStateOf(false) }
+    var gpsStatus by remember { mutableStateOf<String?>(null) }
 
-    // Reference anchor for live preview
+    fun triggerGpsLookup(showFeedback: Boolean) {
+        isLocating = true
+        gpsStatus = "Getting GPS location…"
+        LocationHelper.fetchStationName(context) { name, err ->
+            isLocating = false
+            if (!name.isNullOrBlank()) {
+                station = name
+                gpsStatus = "Auto-filled from GPS"
+                if (showFeedback) onShowMessage("Station filled from GPS")
+            } else {
+                gpsStatus = err
+                if (showFeedback && err != null) onShowMessage(err)
+            }
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            triggerGpsLookup(showFeedback = true)
+        } else {
+            gpsStatus = "GPS permission denied — enter manually"
+            onShowMessage("Location permission denied")
+        }
+    }
+
+    // Automatically fill station from GPS if permission is already enabled and station is blank (new fill only)
+    LaunchedEffect(editing?.id) {
+        if (editing == null && station.isBlank() && LocationHelper.hasLocationPermission(context)) {
+            triggerGpsLookup(showFeedback = false)
+        }
+    }
+
     val entriesExcludingSelf = state.entryMetrics.map { it.entry }.filter { it.id != editing?.id }
     val currentOdoDisplay = FormatUtils.parseDouble(odoText)
     val currentOdoKm = currentOdoDisplay?.let { FuelCalculator.distanceInputToKm(it, unit) }
@@ -284,7 +373,6 @@ private fun LogFillForm(
     }
     val resolvedTotal = resolvedDisplayTriple?.totalCost
 
-    // Live mileage preview supporting BOTH Reserve-to-Reserve and Full-to-Full
     val previewCycleDistanceKm = if (matchingAnchor != null && currentOdoKm != null) {
         (currentOdoKm - matchingAnchor.odometerKm).takeIf { it > 0.0 }
     } else null
@@ -427,7 +515,7 @@ private fun LogFillForm(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // 3-Button Fill Type selector: Reserve | Partial | Full (always defaults to Reserve)
+                // Colorful 3-Button Fill Type selector: Reserve | Partial | Full (always defaults to Reserve)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Fill-Up Type",
@@ -438,15 +526,19 @@ private fun LogFillForm(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(FillType.RESERVE, FillType.PARTIAL, FillType.FULL).forEach { type ->
+                        listOf(
+                            FillType.RESERVE to AccentOrange,
+                            FillType.PARTIAL to AccentBlue,
+                            FillType.FULL to AccentGreen
+                        ).forEach { (type, typeColor) ->
                             val selected = fillType == type
                             Surface(
                                 onClick = { fillType = type },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                color = if (selected) typeColor else typeColor.copy(alpha = 0.12f),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                    if (selected) typeColor else typeColor.copy(alpha = 0.35f)
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -460,9 +552,9 @@ private fun LogFillForm(
                                     Text(
                                         text = type.label,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = FontWeight.Bold
                                         ),
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        color = if (selected) Color.White else typeColor
                                     )
                                 }
                             }
@@ -490,25 +582,56 @@ private fun LogFillForm(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = station,
-                        onValueChange = { station = it },
-                        label = { Text("Station (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = { notes = it },
-                        label = { Text("Notes (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                // Station with GPS auto-fill button
+                OutlinedTextField(
+                    value = station,
+                    onValueChange = {
+                        station = it
+                        gpsStatus = null
+                    },
+                    label = { Text("Station (optional)") },
+                    supportingText = gpsStatus?.let { msg -> { Text(msg) } },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                if (LocationHelper.hasLocationPermission(context)) {
+                                    triggerGpsLookup(showFeedback = true)
+                                } else {
+                                    permissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }
+                            },
+                            enabled = !isLocating
+                        ) {
+                            if (isLocating) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = AppIcons.LocationPin,
+                                    contentDescription = "Auto-fill station from GPS",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -593,7 +716,7 @@ private fun LogFillForm(
                                 qtyText = ""
                                 totalText = ""
                                 notes = ""
-                                fillType = FillType.RESERVE // keep Reserve selected
+                                fillType = FillType.RESERVE
                                 errorMessage = null
                             }
                         }
@@ -611,6 +734,169 @@ private fun LogFillForm(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(if (editing != null) "Update Fill-Up" else "Save Fill-Up")
+            }
+        }
+    }
+}
+
+@Composable
+private fun VehicleDocsForm(
+    state: MainUiState,
+    onUpdateDocumentExpiry: (DocumentType, Long?) -> Unit
+) {
+    val context = LocalContext.current
+    val vehicle = state.selectedVehicle
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val alertsByType = remember(vehicle, nowMillis) {
+        FuelCalculator.computeDocumentAlerts(vehicle, nowMillis).associateBy { it.type }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (vehicle == null) {
+            Text("Add a vehicle first in the Vehicles tab.", style = MaterialTheme.typography.bodyMedium)
+            return
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = AppIcons.Calendar,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Tracking expiry dates for ${vehicle.name}. Overview & Widget automatically start a live countdown when 31 days or less remain.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+
+        DocumentType.entries.forEach { docType ->
+            val accent = Color(docType.accentHex)
+            val savedMillis = when (docType) {
+                DocumentType.INSURANCE -> vehicle.insuranceExpiryMillis
+                DocumentType.PUC -> vehicle.pucExpiryMillis
+                DocumentType.RC -> vehicle.rcExpiryMillis
+            }
+            val alert = alertsByType[docType]
+
+            val statusColor = when {
+                alert == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                alert.isExpired || alert.isUrgent -> AccentRed
+                alert.isWarningWindow -> AccentOrange
+                else -> AccentGreen
+            }
+            val statusText = when {
+                alert == null -> "Not set"
+                alert.isExpired -> "EXPIRED"
+                alert.isWarningWindow -> FuelCalculator.formatCountdown(alert.millisRemaining)
+                else -> "${alert.daysRemaining} days left"
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
+                            Column {
+                                Text(
+                                    text = docType.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = savedMillis?.let { "Valid till ${FormatUtils.date(it)}" }
+                                        ?: "Tap Set / Renew Date below",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = statusColor.copy(alpha = 0.15f)
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = statusColor,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val cal = Calendar.getInstance().apply {
+                                    timeInMillis = savedMillis ?: System.currentTimeMillis()
+                                }
+                                DatePickerDialog(
+                                    context,
+                                    { _, year, month, day ->
+                                        cal.set(year, month, day, 23, 59, 59)
+                                        cal.set(Calendar.MILLISECOND, 0)
+                                        onUpdateDocumentExpiry(docType, cal.timeInMillis)
+                                    },
+                                    cal.get(Calendar.YEAR),
+                                    cal.get(Calendar.MONTH),
+                                    cal.get(Calendar.DAY_OF_MONTH)
+                                ).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (savedMillis != null) "Update / Renew Date" else "Set Expiry Date")
+                        }
+                        if (savedMillis != null) {
+                            TextButton(onClick = { onUpdateDocumentExpiry(docType, null) }) {
+                                Text("Clear", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

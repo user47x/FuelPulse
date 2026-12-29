@@ -238,4 +238,79 @@ class FuelCalculatorTest {
         assertEquals(28.248, FuelCalculator.convertEfficiency(10.0, EfficiencyUnit.MPG_UK), 0.01)
         assertEquals(5.0, FuelCalculator.convertEfficiency(20.0, EfficiencyUnit.L_PER_100KM), 0.001)
     }
+
+    @Test
+    fun computeStationStats_ranksBestMileageStationFirstForReserveCycles() {
+        val entries = listOf(
+            // Station A: 10 L burned over 160 km = 16 km/L
+            FuelEntry(
+                id = 1, vehicleId = 1, timestampMillis = 1000L,
+                odometerKm = 1000.0, quantityLiters = 10.0,
+                pricePerLiter = 100.0, totalCost = 1000.0,
+                fillType = FillType.RESERVE, station = "Pump A"
+            ),
+            // Station B: 10 L burned over 200 km = 20 km/L (BEST)
+            FuelEntry(
+                id = 2, vehicleId = 1, timestampMillis = 2000L,
+                odometerKm = 1160.0, quantityLiters = 10.0,
+                pricePerLiter = 102.0, totalCost = 1020.0,
+                fillType = FillType.RESERVE, station = "Pump B"
+            ),
+            FuelEntry(
+                id = 3, vehicleId = 1, timestampMillis = 3000L,
+                odometerKm = 1360.0, quantityLiters = 10.0,
+                pricePerLiter = 104.0, totalCost = 1040.0,
+                fillType = FillType.RESERVE, station = "Pump A"
+            )
+        )
+        val metrics = FuelCalculator.computeEntryMetrics(entries, 35.0)
+        val stats = FuelCalculator.computeStationStats(metrics)
+        assertEquals(2, stats.size)
+        assertEquals("Pump B", stats[0].stationName)
+        assertEquals(20.0, stats[0].averageMileageKmPerL, 0.001)
+        assertEquals("Pump A", stats[1].stationName)
+        assertEquals(16.0, stats[1].averageMileageKmPerL, 0.001)
+    }
+
+    @Test
+    fun computeSummary_calculatesCostToFillCurrentTankToFullExample() {
+        // User's exact example: 35L tank, 5L reserve + 10L fill = 15L currently in tank -> needs 20L * ₹100 = ₹2,000
+        val car = Vehicle(id = 1, name = "Car", tankCapacityLiters = 35.0, reserveLiters = 5.0)
+        val entries = listOf(
+            FuelEntry(
+                id = 1, vehicleId = 1, timestampMillis = 1000L,
+                odometerKm = 1000.0, quantityLiters = 10.0,
+                pricePerLiter = 100.0, totalCost = 1000.0, fillType = FillType.RESERVE
+            )
+        )
+        val metrics = FuelCalculator.computeEntryMetrics(entries, car.tankCapacityLiters)
+        val summary = FuelCalculator.computeSummary(car, metrics, nowMillis = 2000L)
+        assertEquals(15.0, summary.currentFuelInTankLiters, 0.001)
+        assertEquals(20.0, summary.litersNeededToFillTank, 0.001)
+        assertEquals(2000.0, summary.costToFillCurrentTankToFull!!, 0.001)
+    }
+
+    @Test
+    fun computeDocumentAlerts_sortsByUrgencyAndFlagsOneMonthWindow() {
+        val dayMs = 86_400_000L
+        val now = 1_767_000_000_000L
+        val vehicle = Vehicle(
+            id = 1,
+            name = "Car",
+            insuranceExpiryMillis = now + 90 * dayMs,
+            pucExpiryMillis = now + 15 * dayMs,
+            rcExpiryMillis = now + 5 * dayMs
+        )
+        val alerts = FuelCalculator.computeDocumentAlerts(vehicle, nowMillis = now)
+        assertEquals(3, alerts.size)
+        assertEquals("RC", alerts[0].type.shortLabel)
+        assertTrue(alerts[0].isWarningWindow)
+        assertTrue(alerts[0].isUrgent)
+        assertEquals("PUC", alerts[1].type.shortLabel)
+        assertTrue(alerts[1].isWarningWindow)
+        assertFalse(alerts[1].isUrgent)
+        assertEquals("Insurance", alerts[2].type.shortLabel)
+        assertFalse(alerts[2].isWarningWindow)
+        assertEquals("Expired", FuelCalculator.formatCountdown(-100L))
+    }
 }

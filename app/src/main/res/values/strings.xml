@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">FuelPulse</string>
-    <string name="widget_description">Shows mileage, tank range &amp; fuel stats. Tap to open Add / Calc.</string>
+    <string name="app_name">ETHRA Mileage and cost calculator</string>
+    <string name="widget_description">Shows mileage, tank range, fuel stats &amp; doc expiry countdown. Tap to open Add / Calc.</string>
 </resources>

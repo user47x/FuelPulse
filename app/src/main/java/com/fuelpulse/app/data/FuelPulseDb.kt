@@ -21,7 +21,10 @@ class FuelPulseDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                 fuel_type TEXT NOT NULL,
                 tank_capacity REAL NOT NULL,
                 reserve_liters REAL NOT NULL,
-                initial_odometer REAL NOT NULL
+                initial_odometer REAL NOT NULL,
+                insurance_expiry_millis INTEGER,
+                puc_expiry_millis INTEGER,
+                rc_expiry_millis INTEGER
             )
             """.trimIndent()
         )
@@ -54,6 +57,11 @@ class FuelPulseDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
             db.execSQL("ALTER TABLE $TABLE_ENTRIES ADD COLUMN fill_type TEXT NOT NULL DEFAULT 'PARTIAL'")
             db.execSQL("UPDATE $TABLE_ENTRIES SET fill_type = CASE WHEN is_full_tank = 1 THEN 'FULL' ELSE 'PARTIAL' END")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE $TABLE_VEHICLES ADD COLUMN insurance_expiry_millis INTEGER")
+            db.execSQL("ALTER TABLE $TABLE_VEHICLES ADD COLUMN puc_expiry_millis INTEGER")
+            db.execSQL("ALTER TABLE $TABLE_VEHICLES ADD COLUMN rc_expiry_millis INTEGER")
+        }
     }
 
     fun getAllVehicles(): List<Vehicle> {
@@ -67,6 +75,9 @@ class FuelPulseDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
             null,
             "id ASC"
         ).use { c ->
+            val insCol = c.getColumnIndex("insurance_expiry_millis")
+            val pucCol = c.getColumnIndex("puc_expiry_millis")
+            val rcCol = c.getColumnIndex("rc_expiry_millis")
             while (c.moveToNext()) {
                 list.add(
                     Vehicle(
@@ -75,7 +86,10 @@ class FuelPulseDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                         fuelType = FuelType.fromName(c.getString(c.getColumnIndexOrThrow("fuel_type"))),
                         tankCapacityLiters = c.getDouble(c.getColumnIndexOrThrow("tank_capacity")),
                         reserveLiters = c.getDouble(c.getColumnIndexOrThrow("reserve_liters")),
-                        initialOdometerKm = c.getDouble(c.getColumnIndexOrThrow("initial_odometer"))
+                        initialOdometerKm = c.getDouble(c.getColumnIndexOrThrow("initial_odometer")),
+                        insuranceExpiryMillis = if (insCol >= 0 && !c.isNull(insCol)) c.getLong(insCol) else null,
+                        pucExpiryMillis = if (pucCol >= 0 && !c.isNull(pucCol)) c.getLong(pucCol) else null,
+                        rcExpiryMillis = if (rcCol >= 0 && !c.isNull(rcCol)) c.getLong(rcCol) else null
                     )
                 )
             }
@@ -84,30 +98,32 @@ class FuelPulseDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
     }
 
     fun insertVehicle(vehicle: Vehicle): Long {
-        val values = ContentValues().apply {
-            put("name", vehicle.name.trim())
-            put("fuel_type", vehicle.fuelType.name)
-            put("tank_capacity", vehicle.tankCapacityLiters)
-            put("reserve_liters", vehicle.reserveLiters)
-            put("initial_odometer", vehicle.initialOdometerKm)
-        }
+        val values = vehicleToValues(vehicle)
         return writableDatabase.insert(TABLE_VEHICLES, null, values)
     }
 
     fun updateVehicle(vehicle: Vehicle) {
-        val values = ContentValues().apply {
-            put("name", vehicle.name.trim())
-            put("fuel_type", vehicle.fuelType.name)
-            put("tank_capacity", vehicle.tankCapacityLiters)
-            put("reserve_liters", vehicle.reserveLiters)
-            put("initial_odometer", vehicle.initialOdometerKm)
-        }
+        val values = vehicleToValues(vehicle)
         writableDatabase.update(
             TABLE_VEHICLES,
             values,
             "id = ?",
             arrayOf(vehicle.id.toString())
         )
+    }
+
+    private fun vehicleToValues(vehicle: Vehicle): ContentValues = ContentValues().apply {
+        put("name", vehicle.name.trim())
+        put("fuel_type", vehicle.fuelType.name)
+        put("tank_capacity", vehicle.tankCapacityLiters)
+        put("reserve_liters", vehicle.reserveLiters)
+        put("initial_odometer", vehicle.initialOdometerKm)
+        if (vehicle.insuranceExpiryMillis != null) put("insurance_expiry_millis", vehicle.insuranceExpiryMillis)
+        else putNull("insurance_expiry_millis")
+        if (vehicle.pucExpiryMillis != null) put("puc_expiry_millis", vehicle.pucExpiryMillis)
+        else putNull("puc_expiry_millis")
+        if (vehicle.rcExpiryMillis != null) put("rc_expiry_millis", vehicle.rcExpiryMillis)
+        else putNull("rc_expiry_millis")
     }
 
     fun deleteVehicle(vehicleId: Long) {
@@ -207,7 +223,7 @@ class FuelPulseDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
 
     companion object {
         private const val DB_NAME = "fuelpulse.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
         private const val TABLE_VEHICLES = "vehicles"
         private const val TABLE_ENTRIES = "fuel_entries"
     }

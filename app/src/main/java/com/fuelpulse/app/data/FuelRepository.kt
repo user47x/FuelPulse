@@ -109,18 +109,20 @@ class FuelRepository(context: Context) {
     }
 
     private fun seedSampleData() {
+        val dayMs = 86_400_000L
+        val now = System.currentTimeMillis()
         val carId = db.insertVehicle(
             Vehicle(
                 name = "Hatchback (Sample)",
                 fuelType = FuelType.PETROL,
                 tankCapacityLiters = 37.0,
                 reserveLiters = 5.0,
-                initialOdometerKm = 12000.0
+                initialOdometerKm = 12000.0,
+                insuranceExpiryMillis = now + 185 * dayMs,
+                pucExpiryMillis = now + 18 * dayMs, // Within 31-day countdown window so user sees alert + widget
+                rcExpiryMillis = now + 920 * dayMs
             )
         )
-        val dayMs = 86_400_000L
-        val now = System.currentTimeMillis()
-        // Reserve-to-Reserve realistic sample data so user immediately sees their preferred method
         val carSamples = listOf(
             FuelEntry(
                 vehicleId = carId,
@@ -179,7 +181,7 @@ class FuelRepository(context: Context) {
                 totalCost = 1518.15,
                 fillType = FillType.RESERVE,
                 fuelType = FuelType.PETROL,
-                station = "IndianOil Ring Rd",
+                station = "IndianOil Highway",
                 notes = "Reserve hit — smooth commute"
             )
         )
@@ -191,7 +193,10 @@ class FuelRepository(context: Context) {
                 fuelType = FuelType.PETROL,
                 tankCapacityLiters = 12.0,
                 reserveLiters = 2.0,
-                initialOdometerKm = 8400.0
+                initialOdometerKm = 8400.0,
+                insuranceExpiryMillis = now + 120 * dayMs,
+                pucExpiryMillis = now + 95 * dayMs,
+                rcExpiryMillis = now + 1400 * dayMs
             )
         )
         val bikeSamples = listOf(
@@ -239,7 +244,7 @@ class FuelRepository(context: Context) {
         val exportDir = File(appContext.cacheDir, "exports").apply { mkdirs() }
         val safeName = vehicle.name.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_')
         val dateTag = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        val file = File(exportDir, "fuelpulse_${safeName.ifBlank { "vehicle" }}_$dateTag.csv")
+        val file = File(exportDir, "ethra_${safeName.ifBlank { "vehicle" }}_$dateTag.csv")
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
         val sb = StringBuilder()

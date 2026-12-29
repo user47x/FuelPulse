@@ -374,7 +374,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        "Long-press your Android home screen → Widgets → FuelPulse Overview. Tap the widget anytime to jump straight into Add / Calc (Reserve mode).",
+                        "Long-press your Android home screen → Widgets → ETHRA Overview. Tap the widget anytime to jump straight into Add / Calc (Reserve mode).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -426,7 +426,7 @@ fun SettingsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "FuelPulse v1.1.0 • Offline-first local SQLite storage",
+                    text = "ETHRA Mileage and cost calculator v1.1.0",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
