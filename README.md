@@ -2,6 +2,12 @@
 
 **ETHRA Mileage and cost calculator** (`v1.1.0`) is a lightweight, offline-first native Android app built with **Kotlin**, **Jetpack Compose**, **Material 3**, and local **SQLite** storage. It calculates accurate fuel mileage, live tank range, cost per distance, fuel station efficiency, cost to fill the current tank to full, and vehicle document expiry countdowns.
 
+## Screenshots
+
+| Overview & Expiry Alert | By Station & Cost to Full Tank | Log Fill & GPS Station | Docs & Home Widget (AMOLED) |
+| :---: | :---: | :---: | :---: |
+| <img src="screenshots/01-overview.png" width="210" alt="Overview Dashboard" /> | <img src="screenshots/02-stations-and-cost.png" width="210" alt="By Station Mileage & Cost to Full Tank" /> | <img src="screenshots/03-log-fill-gps.png" width="210" alt="Log Fill with 3-Button Mode & GPS" /> | <img src="screenshots/04-docs-and-widget.png" width="210" alt="Vehicle Docs & AMOLED Widget" /> |
+
 ## Features
 
 - **Smart 2-of-3 Input Solver** — Enter any two of **Fuel Quantity**, **Price per Unit**, or **Total Cost**, and the third calculates automatically.
